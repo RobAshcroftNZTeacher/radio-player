@@ -26,7 +26,7 @@
         <h1 class="text-3xl font-black text-white mb-1 tracking-tight">Radio KPS</h1>
         <p id="statusDisplay" class="text-[#1ac0df] font-bold text-xs tracking-[0.4em] uppercase mb-10">Ready to Play</p>
 
-        <audio id="audioPlayer"></audio>
+        <audio id="audioPlayer" crossorigin="anonymous"></audio>
 
         <button id="playBtn" class="group relative w-24 h-24 bg-[#1ac0df] rounded-full mx-auto flex items-center justify-center transition-all hover:scale-110 active:scale-95 shadow-xl shadow-[#1ac0df]/20">
             <svg id="playIcon" xmlns="http://www.w3.org/2000/svg" class="h-10 w-10 text-slate-900 fill-current ml-1" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
@@ -36,7 +36,7 @@
         <div class="mt-12 px-4 flex items-center gap-4">
             <input type="range" id="volumeSlider" min="0" max="1" step="0.01" value="0.8" class="w-full h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer">
         </div>
-        <p id="modeDisplay" class="mt-8 text-[10px] text-slate-500 uppercase tracking-widest font-bold opacity-50">Stream Securely Tunneled</p>
+        <p id="modeDisplay" class="mt-8 text-[10px] text-slate-500 uppercase tracking-widest font-bold opacity-50">Secure Audio Tunnel Active</p>
     </div>
 
     <script>
@@ -47,28 +47,32 @@
         const modeDisplay = document.getElementById('modeDisplay');
 
         const directUrl = "http://202.150.97.198:8000/;";
-        const proxyUrl = "https://shoutcast-ssl-proxy.glitch.me/?url=" + encodeURIComponent(directUrl);
+        // Using corsproxy.io which is generally very stable for audio streams
+        const proxyUrl = "https://corsproxy.io/?" + encodeURIComponent(directUrl);
 
-        // Detect environment
-        const isLocal = window.location.protocol === 'file:';
-
-        async function startStream(useProxy = !isLocal) {
+        async function startStream(attempt = 1) {
             try {
                 statusDisplay.innerText = "Connecting...";
                 
-                // If local, we use direct. If web, we try proxy first.
-                audio.src = useProxy ? proxyUrl : directUrl;
-                modeDisplay.innerText = useProxy ? "Stream Securely Tunneled" : "Local Direct Stream";
+                // Attempt 1: Secure Proxy (for GitHub/Google Sites)
+                // Attempt 2: Direct URL (Fallback)
+                if (attempt === 1) {
+                    audio.src = proxyUrl;
+                    modeDisplay.innerText = "Secure Audio Tunnel Active";
+                } else {
+                    audio.src = directUrl;
+                    modeDisplay.innerText = "Direct Stream (Unsecured)";
+                }
                 
                 await audio.play();
                 setUIPlaying(true);
             } catch (e) {
-                console.warn("Playback failed, trying fallback...");
-                if (useProxy) {
-                    // If proxy failed, try direct as fallback
-                    startStream(false);
+                console.warn(`Attempt ${attempt} failed:`, e);
+                if (attempt === 1) {
+                    // Try direct fallback if proxy fails
+                    startStream(2);
                 } else {
-                    statusDisplay.innerText = "Click Play to Start";
+                    statusDisplay.innerText = "Connection Error";
                     setUIPlaying(false);
                 }
             }
@@ -88,10 +92,11 @@
         }
 
         playBtn.addEventListener('click', () => {
-            if (audio.paused) startStream();
-            else { 
+            if (audio.paused) {
+                startStream(1);
+            } else { 
                 audio.pause(); 
-                audio.src = ""; // Stop data transfer
+                audio.src = ""; // Force stop buffer
                 setUIPlaying(false); 
                 statusDisplay.innerText = "Paused"; 
             }
@@ -103,7 +108,8 @@
 
         window.onload = () => { 
             audio.volume = 0.8;
-            setTimeout(() => startStream(), 1000); 
+            // Short delay to allow browser to settle
+            setTimeout(() => startStream(1), 1500); 
         };
     </script>
 </body>
